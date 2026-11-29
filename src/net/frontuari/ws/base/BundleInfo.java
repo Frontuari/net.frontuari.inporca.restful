@@ -18,6 +18,7 @@
 
 package net.frontuari.ws.base;
 
+import java.io.InputStream;
 import java.net.URL;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -30,12 +31,13 @@ import java.util.jar.Manifest;
  */
 public final class BundleInfo {
 
-	private static String ATTRIBUTE_BUNDLE_NAME = "Bundle-Name";
-	private static String ATTRIBUTE_BUNDLE_ID = "Bundle-SymbolicName";
-	private static String ATTRIBUTE_BUNDLE_VERSION = "Bundle-Version";
-	private static String ATTRIBUTE_BUNDLE_VENDOR = "Bundle-Vendor";
-	private static String ATTRIBUTE_BUNDLE_CATEGORY = "Bundle-Category";
-	private static String VALUE_BUNDLE_CATEGORY = "idempiere-plugin";
+	private static final String ATTRIBUTE_BUNDLE_NAME = "Bundle-Name";
+	private static final String ATTRIBUTE_BUNDLE_ID = "Bundle-SymbolicName";
+	private static final String ATTRIBUTE_BUNDLE_VERSION = "Bundle-Version";
+	private static final String ATTRIBUTE_BUNDLE_VENDOR = "Bundle-Vendor";
+	private static final String ATTRIBUTE_BUNDLE_CATEGORY = "Bundle-Category";
+	private static final String VALUE_BUNDLE_CATEGORY = "idempiere-plugin";
+	private static final String EXPECTED_BUNDLE_SYMBOLIC_NAME = "net.frontuari.inporca.restful";
 
 	private static BundleInfo instance = null;
 	private Manifest manifest = null;
@@ -44,18 +46,29 @@ public final class BundleInfo {
 	 * Private constructor
 	 */
 	private BundleInfo() {
+		Manifest categoryFallback = null;
 		try {
 			Enumeration<URL> resources = getClass().getClassLoader().getResources(JarFile.MANIFEST_NAME);
 			while (resources.hasMoreElements()) {
 				URL manifestPath = resources.nextElement();
-				Manifest currentManifest = new Manifest(manifestPath.openStream());
-				if (VALUE_BUNDLE_CATEGORY.equals(getBundleCategory(currentManifest))) {
+				Manifest currentManifest;
+				try (InputStream is = manifestPath.openStream()) {
+					currentManifest = new Manifest(is);
+				}
+				String symbolicName = currentManifest.getMainAttributes().getValue(ATTRIBUTE_BUNDLE_ID);
+				if (symbolicName != null && EXPECTED_BUNDLE_SYMBOLIC_NAME.equals(symbolicName.split(";")[0].trim())) {
 					manifest = currentManifest;
 					break;
+				}
+				if (categoryFallback == null && VALUE_BUNDLE_CATEGORY.equals(getBundleCategory(currentManifest))) {
+					categoryFallback = currentManifest;
 				}
 			}
 		} catch (Exception e) {
 			manifest = new Manifest();
+		}
+		if (manifest == null) {
+			manifest = categoryFallback != null ? categoryFallback : new Manifest();
 		}
 	}
 

@@ -22,10 +22,14 @@ http://cxf.apache.org/schemas/jaxrs.xsd">
 		<jaxrs:inInterceptors>
 			<bean class="net.frontuari.ws.base.OpenTransactionInterceptor" />
 			<bean class="net.frontuari.ws.base.ConfigContextInterceptor" />
+			<bean class="net.frontuari.ws.base.BearerTokenAuthInterceptor" />
 		</jaxrs:inInterceptors>
 		<jaxrs:outInterceptors>
 			<bean class="net.frontuari.ws.base.CloseTransactionInterceptor" />
 		</jaxrs:outInterceptors>
+		<jaxrs:outFaultInterceptors>
+			<bean class="net.frontuari.ws.base.CloseTransactionInterceptor" />
+		</jaxrs:outFaultInterceptors>
 	</jaxrs:server>
 
 </beans>

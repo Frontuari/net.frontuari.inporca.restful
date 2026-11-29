@@ -16,12 +16,12 @@
 | **Web-ContextPath** | `api` (endpoints publicados bajo `/api/*`) |
 | **Jetty-Environment** | `ee8` (contenedor Servlet EE8 en Jetty 12 / iDempiere v12) |
 | **Eclipse-BundleShape** | `dir` |
-| **Java / Ejecución** | Compilador Eclipse JDT configurado en Java `17` (`release=enabled`); `Bundle-RequiredExecutionEnvironment` omitido en `MANIFEST.MF` |
+| **Java / Ejecución** | Java `17` (`Bundle-RequiredExecutionEnvironment: JavaSE-17`) |
 | **Compatibilidad ERP** | iDempiere v12 (`org.idempiere:org.idempiere.parent:12.0.0-SNAPSHOT`) |
-| **Rama / Commit auditado** | `release-12` (`73d538c`) |
+| **Rama / Commit auditado** | `release-12` (remediación `v1.0.1`) |
 | **Paquetes Exportados** | Ninguno |
 | **Componentes OSGi DS** | Ninguno (`OSGI-INF/` vacío; publicación vía `WEB-INF/web.xml` y `WEB-INF/beans.xml`) |
-| **Classpath Embebido (`lib/`)** | `.`, `lib/xmlbeans.jar` (`3.1.0`), `lib/cxf-rt-databinding-xmlbeans.jar` (`3.1.18`), `lib/cxf-rt-bindings-object.jar` (`3.1.18`), `lib/cxf-rt-rs-extension-providers.jar` (`3.1.18`) |
+| **Classpath Embebido** | `.` *(retirados en `v1.0.1` los 4 JAR obsoletos CXF `3.1.18` / XMLBeans `3.1.0` de `lib/`)* |
 | **Paquetes `2Pack`** | Ninguno (`0` archivos) |
 
 ### Dependencias OSGi Declaradas (`META-INF/MANIFEST.MF`)
@@ -64,19 +64,15 @@ El plugin extiende iDempiere ERP en los siguientes flujos operativos:
 inporca-restfull/
 ├── README.md                                        # Documentación técnica (este archivo)
 ├── doc/
-│   └── net.frontuari.inporca.restful_v1.0.0.md      # Documentación funcional y manual operativo
+│   ├── net.frontuari.inporca.restful_v1.0.0.md      # Documentación funcional y manual operativo
+│   └── net.frontuari.inporca.restful_v1.0.1.md      # Notas de versión y remediación técnica v1.0.1
 ├── META-INF/
 │   ├── MANIFEST.MF                                  # Descriptor OSGi WAB (Web-ContextPath: api, Jetty-Environment: ee8)
 │   └── spring.handlers                              # Registro de namespace handlers CXF jaxws / jaxrs para Spring
 ├── WEB-INF/
 │   ├── web.xml                                      # CustomContextLoaderListener + CXFServlet (/*)
-│   └── beans.xml                                    # Configuración jaxrs:server (beans, providers, interceptors)
+│   └── beans.xml                                    # Configuración jaxrs:server (beans, providers, interceptors, outFaultInterceptors)
 ├── OSGI-INF/                                        # Vacío (no usa OSGi Declarative Services)
-├── lib/                                             # Librerías embebidas copiadas por Maven (2.7 MB total)
-│   ├── cxf-rt-bindings-object.jar                   # CXF 3.1.18
-│   ├── cxf-rt-databinding-xmlbeans.jar              # CXF 3.1.18
-│   ├── cxf-rt-rs-extension-providers.jar            # CXF 3.1.18
-│   └── xmlbeans.jar                                 # XMLBeans 3.1.0 (2.58 MB)
 ├── docs/
 │   └── com.ingeint.restful.postman_collection.json  # Remanente de plantilla (PartnerController, no corresponde a ApiInporca)
 ├── json/
@@ -84,9 +80,10 @@ inporca-restfull/
 │   └── CreateOrder.json                             # Remanente de muestra no utilizado por el código
 ├── build.properties
 ├── pom.xml
-└── src/net/frontuari/ws/                            # 15 clases .java totales
-    ├── base/                                        # 10 clases de infraestructura WAB/CXF/Spring
+└── src/net/frontuari/ws/                            # 16 clases .java totales
+    ├── base/                                        # 11 clases de infraestructura WAB/CXF/Spring
     │   ├── AdempiereExceptionHandler.java
+    │   ├── BearerTokenAuthInterceptor.java          # Autenticación Bearer / X-API-Key opcional vía MSysConfig
     │   ├── BundleInfo.java
     │   ├── CloseTransactionInterceptor.java
     │   ├── ConfigContextInterceptor.java
@@ -135,53 +132,50 @@ El plugin **no crea tablas, ventanas, procesos, callouts, eventos, formularios n
 | `M_Production` | Inserción (`MProduction.save()`) | `DocumentNo`, `AD_Org_ID`, `M_Product_ID`, `C_DocType_ID`, `DatePromised`, `MovementDate`, `M_Locator_ID`, `IsCreated`, `Description`, `ProductionQty`, `PP_Product_BOM_ID` | **`C_UOM_ID`**, **`TrxType`** (valor asignado: `"P"`) |
 | `M_ProductionLine` | Inserción (`MProductionLine.save()`) | `M_Production_ID`, `AD_Org_ID`, `M_Product_ID`, `Description`, `Line`, `PlannedQty`, `QtyUsed`, `MovementQty`, `IsEndProduct`, `M_Locator_ID` | **`C_UOM_ID`** (solo en líneas de consumo) |
 
-### 3.4 Hallazgos Técnicos de Auditoría (Solo Diagnóstico — Código Intacto)
-
-> [!CAUTION]
-> Los siguientes hallazgos provienen estrictamente de la auditoría de solo lectura del código fuente, manifiestos y configuración de Spring/CXF. **No se modificó ningún archivo fuente ni de configuración del plugin.**
+### 3.4 Hallazgos Técnicos de Auditoría y Estado de Remediación (`v1.0.1`)
 
 #### Severidad Crítica (`[CRÍTICO]`)
 
-1. **Ausencia total de autenticación y autorización en los endpoints REST:**
-   - Ni `WEB-INF/web.xml`, ni `WEB-INF/beans.xml`, ni `ApiInporca` implementan validación de credenciales (sin HTTP Basic, sin JWT/Bearer, sin API Key, sin `WS_WebServiceType` ni filtros de origen). Cualquier cliente con alcance de red al servidor iDempiere puede invocar `POST /api/mfg-orders/` sin autenticarse e insertar registros `M_Production` en la base de datos.
-2. **Falta de atomicidad transaccional en `ApiInporca` y `NullPointerException` en `CloseTransactionInterceptor`:**
-   - `ApiInporca.java` nunca utiliza `RequestEnv.getCurrentTrxName()`: pasa `trxName = null` en `MProduction` (L61), `MProductionLine` (L103, L124), `DB.getSQLValue` (L63, L127) y `Query` (L73). Cada `.save()` ejecuta *autocommit* inmediato; si un insumo falla en el bucle (L129–130 o excepción posterior), **la cabecera `M_Production` y las líneas previas quedan persistidas de forma incompleta/huérfana** en la base de datos.
-   - Al no haberse abierto nunca una transacción bajo el nombre generado por `OpenTransactionInterceptor`, al salir de **cualquier** petición (`POST /api/mfg-orders/` o `GET /api/version`), `CloseTransactionInterceptor.handleMessage()` (L36–37) ejecuta `Trx trx = Trx.get(RequestEnv.getCurrentTrxName(), false); trx.close();` sobre un `trx == null`, disparando un **`NullPointerException`** en la fase `POST_LOGICAL` de CXF.
-   - Adicionalmente, ni `AdempiereExceptionHandler` ni `ExceptionHandler` invocan `trx.rollback()` en caso de falla, y `CloseTransactionInterceptor` no está registrado en `<jaxrs:outFaultInterceptors>`; si en el futuro se pasara el `trxName` real, `trx.close()` haría *commit* implícito tras una excepción.
-3. **Campo mutable compartido en bean Singleton (`ApiInporca`) — condición de carrera y estado `success` corrupto:**
-   - `ApiInporca` se instancia como **singleton** en Spring (`WEB-INF/beans.xml` L13) y declara un campo de instancia compartido `JSONObject salida = new JSONObject("{\"success\":false,\"message\":null}");` (L32).
-   - Bajo peticiones concurrentes, múltiples hilos mutan simultáneamente `salida`, cruzando mensajes y resultados entre clientes.
-   - En `msj(String msj, boolean tipo)` (L166–175), cuando `tipo == true` fija `salida.put("success", true)`, pero en el bloque `else` (`tipo == false`) **no restablece `salida.put("success", false)`**: después de la primera petición exitosa, todos los errores subsiguientes responden HTTP `500` con cuerpo `{"success": true, "message": "..."}`.
-4. **Excepciones silenciadas devolviendo `null` (HTTP `204 No Content`) y `NullPointerException` en `QtyScrap`:**
-   - En `ApiInporca.app()` (L41–52), los bloques `catch (SQLException)`, `catch (JSONException)` y `catch (ParseException)` solo invocan `e.printStackTrace()` y retornan `null` (que JAX-RS traduce a HTTP `204 No Content`, ocultando el error al cliente). En `catch (Exception)` (L47–50), la llamada `msj(e.getLocalizedMessage(), false);` **descarta el `Response` devuelto** y también retorna `null`.
-   - En `ApiInporca.registerProduction()` (L136–138), `BigDecimal scrap = (BigDecimal) pLine.get_Value("QtyScrap");` seguido de `if (scrap.compareTo(BigDecimal.ZERO) > 0)` carece de verificación de nulidad: si un insumo tiene `QtyScrap = NULL` (o la columna no existe), lanza `NullPointerException`, deja la producción a medio guardar y devuelve `null` (HTTP `204`).
-5. **Hardcodeo de compañía/organización, fuga de `ServerContext` y ausencia de idempotencia:**
-   - `ConfigContextInterceptor.java` (L38–40) fija `#AD_Client_ID = "1000000"`, `#AD_Language = "es_CO"` y `#AD_Org_ID = "1000001"` sin definir `#AD_User_ID` ni `#AD_Role_ID` y sin limpiar el `ServerContext` al finalizar la petición (fuga de contexto en hilos del pool de Jetty). `ApiInporca.java` (L63, L127) también hardcodea `AND AD_Client_ID = 1000000`.
-   - No existe control de duplicidad por `DocumentNo` (`production_order.code`): reintentos desde Mango crean múltiples registros `M_Production` duplicados.
-   - No se valida que `M_Locator_ID > 0` ni se comprueba el retorno booleano de `proL.save()` (L117) o `proE.save()` (L156); los documentos se dejan únicamente en estado Borrador (`DR`) sin completarse (`DocAction`).
+1. **[RESUELTO v1.0.1] Autenticación Bearer Token / API Key opcional en los endpoints REST:**
+   - Implementado `BearerTokenAuthInterceptor` (registrado en `WEB-INF/beans.xml` en fase `PRE_INVOKE`): deja `GET /api/version` como *health-check* público y valida `Authorization: Bearer <token>` o `X-API-Key` en tiempo constante (`MessageDigest.isEqual`) cuando `INPORCA_REST_API_TOKEN` está definido en `AD_SysConfig` (respondiendo HTTP `401 Unauthorized` JSON si falta o no coincide). Si `INPORCA_REST_API_TOKEN` no está definido, permite continuar temporalmente por red interna/VPN mientras se actualiza la configuración en Mango.
+2. **[RESUELTO v1.0.1] Atomicidad transaccional en `ApiInporca`, cierre seguro y `rollback` en `CloseTransactionInterceptor`:**
+   - `ApiInporca` propaga `RequestEnv.getCurrentTrxName()` en todas las operaciones (`MProduction`, `MProductionLine`, `MProduct`, `DB.getSQLValue`, `Query`) y usa `saveEx(trxName)`.
+   - `CloseTransactionInterceptor` (registrado en `<jaxrs:outInterceptors>` y `<jaxrs:outFaultInterceptors>`) valida `trx != null`, ejecuta `rollback()` ante fallas/errores HTTP `>= 400` o `commit()` en éxito, cierra la transacción y siempre invoca `ServerContext.dispose()` en `finally`.
+   - `AdempiereExceptionHandler` y `ExceptionHandler` ejecutan `RequestEnv.rollbackCurrentTrx()` y responden con `MediaType.APPLICATION_JSON`.
+3. **[RESUELTO v1.0.1] Eliminación de campo mutable compartido en bean Singleton (`ApiInporca`):**
+   - Retirado el campo de instancia `JSONObject salida`; cada respuesta construye un `JSONObject` local e inmutable por petición (`buildJsonResponse`) con `MediaType.APPLICATION_JSON`.
+4. **[RESUELTO v1.0.1] Eliminación de retornos `null` (HTTP 204) y `NullPointerException` en `QtyScrap`:**
+   - Las excepciones `JSONException` devuelven HTTP `400 Bad Request` JSON y cualquier otra excepción devuelve HTTP `500` JSON (siempre con `rollback` y sin `e.printStackTrace()`).
+   - `QtyScrap` se verifica con `get_ColumnIndex("QtyScrap") >= 0 && get_Value("QtyScrap") instanceof BigDecimal` (defecto `BigDecimal.ZERO`).
+5. **[RESUELTO v1.0.1] Parametrización de contexto, limpieza de `ServerContext` e idempotencia:**
+   - `ConfigContextInterceptor` lee `INPORCA_REST_CLIENT_ID`, `INPORCA_REST_ORG_ID`, `INPORCA_REST_LANGUAGE` e `INPORCA_REST_USER_ID` vía `MSysConfig` (conservando los valores previos como respaldo), y `ApiInporca` usa `Env.getAD_Client_ID(ctx)` en lugar de `1000000` fijo.
+   - `ApiInporca` valida duplicidad por `DocumentNo` (retornando HTTP `409 Conflict`), valida `M_Locator_ID > 0`, `amount > 0`, usa `saveEx(trxName)` y `CloseTransactionInterceptor` invoca `ServerContext.dispose()`.
 
 #### Severidad Alta (`[ALTO]`)
 
-6. **Desajuste de versiones de Apache CXF (`3.1.18` embebido vs `3.6.5` en plataforma iDempiere 12) y dependencias sobredimensionadas:**
-   - `pom.xml` copia en `lib/` tres artefactos de Apache CXF `3.1.18` (`cxf-rt-databinding-xmlbeans`, `cxf-rt-bindings-object`, `cxf-rt-rs-extension-providers`) más `xmlbeans 3.1.0` (`2.58 MB`), mientras iDempiere 12 suministra Apache CXF `3.6.5` vía `Require-Bundle`. Ninguno de esos 4 JARs es invocado por el código fuente actual.
-   - `MANIFEST.MF` omite `Bundle-RequiredExecutionEnvironment: JavaSE-17`, exige `org.json;version="20171018.0.0"`, e importa decenas de paquetes no utilizados (JasperReports, JavaMail, Xerces, ZK, Jersey/HK2, SOAP/WSDL).
-   - `ApiInporca.msj()` (L170, L173) construye `Response.status(...).entity(salida.toString()).build()` sin especificar `MediaType.APPLICATION_JSON` (el método `app` tampoco lleva `@Produces(MediaType.APPLICATION_JSON)`), por lo que la respuesta puede emitirse como `text/plain` o `application/octet-stream`.
+6. **[RESUELTO v1.0.1] Retiro de Apache CXF `3.1.18` / XMLBeans `3.1.0` y encabezados REST/OSGi:**
+   - Retirados los 4 JAR heredados de `pom.xml`, `build.properties`, `.classpath` y `MANIFEST.MF`, usando exclusivamente CXF `3.6.5` de la plataforma iDempiere v12.
+   - Añadido `Bundle-RequiredExecutionEnvironment: JavaSE-17` en `MANIFEST.MF` y `@Produces(MediaType.APPLICATION_JSON)` / `.type(MediaType.APPLICATION_JSON)` en `ApiInporca` y los *exception mappers*.
 
 #### Severidad Media (`[MEDIO]`)
 
-7. **Artefactos residuales de plantilla, lectura imprecisa de manifiesto y detalles de modelo:**
-   - `docs/com.ingeint.restful.postman_collection.json` (colección de `PartnerController`), `json/CreateOrder.json`, `json/CreateCreditNote.json` y `net.frontuari.ws.exception.InactiveRecord` son remanentes sin relación con los endpoints reales de este bundle.
-   - `BundleInfo.java` (L48–56) itera sobre `getClassLoader().getResources("META-INF/MANIFEST.MF")` tomando el primero con `Bundle-Category: idempiere-plugin` sin filtrar por `Bundle-SymbolicName` y sin cerrar el `InputStream` de `openStream()`.
-   - En `ApiInporca.java` L113, la línea del producto terminado (`IsEndProduct = true`) asigna `proL.setQtyUsed(monto)` (cuando normalmente `QtyUsed` aplica a componentes consumidos), y L145 contiene la errata `"% de Despercicio"`.
+7. **[PARCIALMENTE RESUELTO v1.0.1] Lectura segura de manifiesto y detalles de modelo:**
+   - `BundleInfo.java` ahora cierra el `InputStream` con *try-with-resources* y prioriza el manifiesto con `Bundle-SymbolicName: net.frontuari.inporca.restful`.
+   - Corregida la errata `"% de Despercicio"` → `"% de Desperdicio"` en `ApiInporca`. Los archivos de muestra heredados (`docs/`, `json/`) se conservan intactos.
 
 ---
 
 ## 4. Variables del Sistema (`MSysConfig`)
 
-Este plugin **no define ni requiere ninguna variable del sistema (`MSysConfig`)** en su código fuente ni en paquetes `2Pack`.
+En `v1.0.1` el plugin soporta **5 variables `MSysConfig`** (configurables desde *System Configurator* en iDempiere):
 
-> [!NOTE]
-> Los parámetros de contexto de ejecución (`#AD_Client_ID = 1000000`, `#AD_Org_ID = 1000001`, `#AD_Language = es_CO`) se encuentran codificados de forma fija en `ConfigContextInterceptor` y `ApiInporca`.
+| Nombre de la Variable | Tipo / Valor por Defecto | Nivel | Propósito y Comportamiento |
+|---|---|---|---|
+| `INPORCA_REST_API_TOKEN` | `String` / `null` *(opcional durante transición)* | `Org` / `Client` | Si se configura (no vacío), `BearerTokenAuthInterceptor` exige `Authorization: Bearer <token>` o `X-API-Key: <token>` en `POST /api/mfg-orders/` (HTTP `401` si falta o no coincide). Si está vacío, permite continuar temporalmente por red interna/VPN. |
+| `INPORCA_REST_CLIENT_ID` | `Integer` / `1000000` | `System` | `AD_Client_ID` asignado al contexto de ejecución REST. |
+| `INPORCA_REST_ORG_ID` | `Integer` / `1000001` | `Client` | `AD_Org_ID` asignado al contexto de ejecución REST y a los registros `M_Production` / `M_ProductionLine`. |
+| `INPORCA_REST_LANGUAGE` | `String` / `"es_CO"` | `Org` / `Client` | Idioma (`#AD_Language`) del contexto de ejecución REST. |
+| `INPORCA_REST_USER_ID` | `Integer` / `0` *(opcional)* | `Org` / `Client` | Si es `> 0`, asigna `#AD_User_ID` en el contexto para trazabilidad de auditoría (`CreatedBy`/`UpdatedBy`). |
 
 ---
 

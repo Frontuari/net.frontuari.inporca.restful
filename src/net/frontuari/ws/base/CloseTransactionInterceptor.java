@@ -18,13 +18,22 @@
 
 package net.frontuari.ws.base;
 
+import java.util.logging.Level;
+
+import javax.ws.rs.core.Response;
+
+import org.adempiere.util.ServerContext;
 import org.apache.cxf.interceptor.Fault;
+import org.apache.cxf.message.Exchange;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.phase.AbstractPhaseInterceptor;
 import org.apache.cxf.phase.Phase;
+import org.compiere.util.CLogger;
 import org.compiere.util.Trx;
 
 public class CloseTransactionInterceptor extends AbstractPhaseInterceptor<Message> {
+
+	private static final CLogger log = CLogger.getCLogger(CloseTransactionInterceptor.class);
 
 	public CloseTransactionInterceptor() {
 		super(Phase.POST_LOGICAL);
@@ -32,10 +41,53 @@ public class CloseTransactionInterceptor extends AbstractPhaseInterceptor<Messag
 
 	@Override
 	public void handleMessage(Message message) throws Fault {
-		if (RequestEnv.getCurrentTrxName() != null) {
-			Trx trx = Trx.get(RequestEnv.getCurrentTrxName(), false);
-			trx.close();
+		try {
+			Exchange exchange = message != null ? message.getExchange() : null;
+			String trxName = exchange != null
+					? (String) exchange.get(RequestEnv.REQUEST_TRX_NAME_KEY)
+					: RequestEnv.getCurrentTrxName();
+
+			if (trxName != null) {
+				Trx trx = Trx.get(trxName, false);
+				if (trx != null) {
+					try {
+						boolean shouldRollback = RequestEnv.isRollbackMarked(exchange)
+								|| hasFaultOrErrorStatus(message, exchange);
+						if (shouldRollback) {
+							trx.rollback();
+						} else if (trx.isActive()) {
+							trx.commit();
+						}
+					} catch (Exception e) {
+						log.log(Level.SEVERE, "Error finalizing REST transaction " + trxName, e);
+						trx.rollback();
+					} finally {
+						trx.close();
+					}
+				}
+			}
+		} finally {
+			// Always release ThreadLocal ServerContext before returning worker thread to Jetty pool
+			ServerContext.dispose();
 		}
 	}
 
+	private static boolean hasFaultOrErrorStatus(Message message, Exchange exchange) {
+		if (message != null) {
+			if (message.getContent(Exception.class) != null) {
+				return true;
+			}
+			Object statusObj = message.get(Message.RESPONSE_CODE);
+			if (statusObj instanceof Integer status && status >= 400) {
+				return true;
+			}
+		}
+		if (exchange != null) {
+			Response jaxrsResp = exchange.get(Response.class);
+			if (jaxrsResp != null && jaxrsResp.getStatus() >= 400) {
+				return true;
+			}
+		}
+		return false;
+	}
 }

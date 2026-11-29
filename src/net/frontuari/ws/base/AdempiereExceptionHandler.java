@@ -20,18 +20,28 @@ package net.frontuari.ws.base;
 
 import static javax.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR;
 
+import java.util.logging.Level;
+
+import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
 import javax.ws.rs.ext.ExceptionMapper;
 
 import org.adempiere.exceptions.AdempiereException;
+import org.compiere.util.CLogger;
 
 import net.frontuari.ws.presenter.ExceptionMessage;
 
 public class AdempiereExceptionHandler implements ExceptionMapper<AdempiereException> {
 
+	private static final CLogger log = CLogger.getCLogger(AdempiereExceptionHandler.class);
+
 	@Override
 	public Response toResponse(AdempiereException exception) {
-		return Response.status(INTERNAL_SERVER_ERROR).entity(new ExceptionMessage(exception.getLocalizedMessage())).build();
+		RequestEnv.rollbackCurrentTrx();
+		log.log(Level.SEVERE, "Unhandled AdempiereException in REST endpoint", exception);
+		return Response.status(INTERNAL_SERVER_ERROR)
+				.type(MediaType.APPLICATION_JSON)
+				.entity(new ExceptionMessage(exception.getLocalizedMessage()))
+				.build();
 	}
-
 }

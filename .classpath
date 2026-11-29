@@ -12,10 +12,6 @@
 			<attribute name="maven.pomderived" value="true"/>
 		</attributes>
 	</classpathentry>
-	<classpathentry exported="true" kind="lib" path="lib/xmlbeans.jar"/>
-	<classpathentry exported="true" kind="lib" path="lib/cxf-rt-databinding-xmlbeans.jar"/>
-	<classpathentry exported="true" kind="lib" path="lib/cxf-rt-bindings-object.jar"/>
-	<classpathentry exported="true" kind="lib" path="lib/cxf-rt-rs-extension-providers.jar"/>
 	<classpathentry kind="con" path="org.eclipse.m2e.MAVEN2_CLASSPATH_CONTAINER">
 		<attributes>
 			<attribute name="maven.pomderived" value="true"/>

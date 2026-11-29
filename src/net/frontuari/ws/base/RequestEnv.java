@@ -20,19 +20,51 @@ package net.frontuari.ws.base;
 
 import java.util.Properties;
 
+import org.apache.cxf.message.Exchange;
+import org.apache.cxf.message.Message;
 import org.apache.cxf.phase.PhaseInterceptorChain;
 import org.compiere.util.Env;
+import org.compiere.util.Trx;
 
 public class RequestEnv {
 
 	public static final String REQUEST_TRX_NAME_KEY = "trx.name";
+	public static final String REQUEST_TRX_ROLLBACK_KEY = "trx.rollback";
 
 	public static String getCurrentTrxName() {
-		return (String) PhaseInterceptorChain.getCurrentMessage().getExchange().get(REQUEST_TRX_NAME_KEY);
+		Message message = PhaseInterceptorChain.getCurrentMessage();
+		if (message == null || message.getExchange() == null) {
+			return null;
+		}
+		return (String) message.getExchange().get(REQUEST_TRX_NAME_KEY);
 	}
 
 	public static Properties getCtx() {
 		return Env.getCtx();
 	}
 
+	public static void markRollback() {
+		markRollback(PhaseInterceptorChain.getCurrentMessage());
+	}
+
+	public static void markRollback(Message message) {
+		if (message != null && message.getExchange() != null) {
+			message.getExchange().put(REQUEST_TRX_ROLLBACK_KEY, Boolean.TRUE);
+		}
+	}
+
+	public static boolean isRollbackMarked(Exchange exchange) {
+		return exchange != null && Boolean.TRUE.equals(exchange.get(REQUEST_TRX_ROLLBACK_KEY));
+	}
+
+	public static void rollbackCurrentTrx() {
+		markRollback();
+		String trxName = getCurrentTrxName();
+		if (trxName != null) {
+			Trx trx = Trx.get(trxName, false);
+			if (trx != null && trx.isActive()) {
+				trx.rollback();
+			}
+		}
+	}
 }

@@ -20,13 +20,24 @@ package net.frontuari.ws.base;
 
 import java.util.Properties;
 
+import org.adempiere.util.ServerContext;
 import org.apache.cxf.interceptor.Fault;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.phase.AbstractPhaseInterceptor;
 import org.apache.cxf.phase.Phase;
+import org.compiere.model.MSysConfig;
 import org.compiere.util.Env;
 
 public class ConfigContextInterceptor extends AbstractPhaseInterceptor<Message> {
+
+	public static final String SYSCONFIG_CLIENT_ID = "INPORCA_REST_CLIENT_ID";
+	public static final String SYSCONFIG_ORG_ID = "INPORCA_REST_ORG_ID";
+	public static final String SYSCONFIG_LANGUAGE = "INPORCA_REST_LANGUAGE";
+	public static final String SYSCONFIG_USER_ID = "INPORCA_REST_USER_ID";
+
+	private static final int DEFAULT_CLIENT_ID = 1000000;
+	private static final int DEFAULT_ORG_ID = 1000001;
+	private static final String DEFAULT_LANGUAGE = "es_CO";
 
 	public ConfigContextInterceptor() {
 		super(Phase.PRE_LOGICAL);
@@ -34,11 +45,19 @@ public class ConfigContextInterceptor extends AbstractPhaseInterceptor<Message> 
 
 	@Override
 	public void handleMessage(Message message) throws Fault {
+		int adClientId = MSysConfig.getIntValue(SYSCONFIG_CLIENT_ID, DEFAULT_CLIENT_ID, 0);
+		int adOrgId = MSysConfig.getIntValue(SYSCONFIG_ORG_ID, DEFAULT_ORG_ID, adClientId);
+		String language = MSysConfig.getValue(SYSCONFIG_LANGUAGE, DEFAULT_LANGUAGE, adClientId, adOrgId);
+		int adUserId = MSysConfig.getIntValue(SYSCONFIG_USER_ID, 0, adClientId, adOrgId);
+
 		Properties ctx = new Properties();
-		ctx.put("#AD_Client_ID", "1000000");
-		ctx.put("#AD_Language", "es_CO");
-		ctx.put("#AD_Org_ID", "1000001");
+		ctx.put("#AD_Client_ID", String.valueOf(adClientId));
+		ctx.put("#AD_Org_ID", String.valueOf(adOrgId));
+		ctx.put("#AD_Language", (language != null && !language.isBlank()) ? language.trim() : DEFAULT_LANGUAGE);
+		if (adUserId > 0) {
+			ctx.put("#AD_User_ID", String.valueOf(adUserId));
+		}
+		ServerContext.setCurrentInstance(ctx);
 		Env.setCtx(ctx);
 	}
-
 }
